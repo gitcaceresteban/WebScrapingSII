@@ -1,0 +1,107 @@
+{
+    "captchaInvalido": false,
+    "registrado": true,
+    "nombre": "CASDIMA SPA",
+    "fechaConsulta": "23-04-2026 11:48:15",
+    "inicioActividades": true,
+    "fechaInicioActividades": "06-12-2021",
+    "conTegi": false,
+    "tiene8102": false,
+    "fecha8102": null,
+    "tieneININ": false,
+    "tieneAPME": false,
+    "tieneEMTP": true,
+    "tieneROFL": false,
+    "tieneRSUB": false,
+    "fechaRSUB": "",
+    "tieneGirosNegocio": true,
+    "girosNegocio": [
+        {
+            "codigo": "472105",
+            "categoriaTributaria": "1",
+            "fechaInicio": "06-12-2021",
+            "descripcion": "VENTA AL POR MENOR EN COMERCIOS ESPECIALIZADOS DE PRODUCTOS DE PANADERIA Y PASTELERIA",
+            "indicadorAfectoIva": "S"
+        },
+        {
+            "codigo": "472109",
+            "categoriaTributaria": "1",
+            "fechaInicio": "06-12-2021",
+            "descripcion": "VENTA AL POR MENOR EN COMERCIOS ESPECIALIZADOS DE HUEVOS, CONFITES Y PRODUCTOS ALIMENTICIOS N.C.P.",
+            "indicadorAfectoIva": "S"
+        }
+    ],
+    "timbrajeVirtual": false,
+    "tieneOFE": false,
+    "tienePrimeraCategoria": true,
+    "tienePOFE": false,
+    "atributosPOFE": [],
+    "tieneTimbraje": true,
+    "timbrajes": [
+        {
+            "codigo": "0033",
+            "descripcion": "Factura Electronica                     ",
+            "fechaTimbraje": "2026",
+            "folionicial": null,
+            "folioFinal": "        52"
+        },
+        {
+            "codigo": "0039",
+            "descripcion": "Boleta Electronica                      ",
+            "fechaTimbraje": "2023",
+            "folionicial": null,
+            "folioFinal": "    225000"
+        },
+        {
+            "codigo": "0041",
+            "descripcion": "Boleta Exenta Electronica               ",
+            "fechaTimbraje": "2021",
+            "folionicial": null,
+            "folioFinal": "      5000"
+        },
+        {
+            "codigo": "0061",
+            "descripcion": "Nota Credito Electronica                ",
+            "fechaTimbraje": "2026",
+            "folionicial": null,
+            "folioFinal": "         7"
+        }
+    ],
+    "alertaTablas": [
+        {
+            "titulo": "Observación:",
+            "nombreTabla": "tablaObsv",
+            "alertas": [
+                {
+                    "clasificacion": 9,
+                    "grupo": "025",
+                    "grave": "N",
+                    "indFecha": "N",
+                    "fechaActivacion": "N",
+                    "nombreTabla": null,
+                    "muestraTitulo": false,
+                    "titulo": null,
+                    "motivo": "Como recomendación general, siempre que se realicen transacciones comerciales con cualquier contribuyente, el SII aconseja verificar, en las opciones anteriores habilitadas, el timbraje del documento y que la actividad económica esté vigente en las bases de datos del Servicio. Además, se recomienda verificar que el domicilio y la actividad económica consignados en la factura o boleta que reciba, correspondan al vendedor o prestador del servicio ofrecido. <br><br>Para un mayor resguardo, se recomienda efectuar el pago con cheque nominativo o vale vista a favor del proveedor, anotando al reverso el RUT del emisor y número del documento recibido.",
+                    "texto": "Recomendación General",
+                    "datoGrupoIndex": 0
+                }
+            ]
+        }
+    ],
+    "observacion1": "<b>Si el contribuyente correspondiente al RUT consultado, no está de acuerdo o desconoce la situación informada en esta consulta, deberá concurrir a la unidad del SII correspondiente a su domicilio para aclarar o resolver su situación</b>.",
+    "observacion2": "<b><br>Esta consulta no constituye una certificación del comportamiento tributario del contribuyente. De esta manera, si para un RUT no aparecen observaciones, no significa que en una posterior auditoría no se detecten problemas.<br></b>",
+    "nocondonable": " ",
+    "mostrarFolios": false,
+    "folios": [],
+    "urlVdc": "https://www2.sii.cl/vdc",
+    "tieneInicio": true,
+    "cumpleObligacionTributaria": "SI",
+    "mostrarObligacionTributaria": true,
+    "tieneSPDE": false,
+    "tieneSPRO": false,
+    "tieneCULT": false,
+    "fechaSPDE": null,
+    "fechaSPRO": null,
+    "fechaCULT": null,
+    "atrbRferDTOS": []
+}
