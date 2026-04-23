@@ -1,41 +1,39 @@
+"""
+Consulta Masiva SII - Situación Tributaria de Terceros
+======================================================
+Endpoint : POST https://www2.sii.cl/app/stc/recurso/v1/consulta/getConsultaData/
+
+Instalación:
+    pip install requests pandas tqdm openpyxl
+
+Uso:
+    caffeinate -i python consulta_sii_masiva.py
+"""
+
 import requests
 import pandas as pd
 import time
 import json
 import logging
 import random
-import threading
 from pathlib import Path
-from tqdm import tqdm # si se necesita instalar usar: py -m pip install requests pandas tqdm openpyxl
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from tqdm import tqdm
 
 # ─────────────────────────────────────────────────────────────
+# CONFIGURACIÓN
+# ─────────────────────────────────────────────────────────────
 
-ARCHIVO_RUTS    = "ruts_input.csv"
+ARCHIVO_RUTS    = "ruts_input.csv"    # columna "rut": "123456789" o "12345678-9"
 ARCHIVO_SALIDA  = "resultados_sii.xlsx"
 ARCHIVO_LOG     = "consulta_sii.log"
 CHECKPOINT_FILE = "checkpoint.json"
 
-# ── Proxies
-# Opción A: Sin proxy (deja None)
-# Opción B: Proxy rotativo — pegar URL de tu proveedor
-#   Bright Data  → "http://usuario:pass@brd.superproxy.io:22225"
-#   Smartproxy   → "http://usuario:pass@gate.smartproxy.com:10000"
-#   Oxylabs      → "http://usuario:pass@pr.oxylabs.io:7777"
-PROXY_URL = None  
-
-# ── Workers paralelos ─────────────────────────────────────────
-# Sin proxy:    usar 1 (para no levantar sospechas)
-# Con proxy:    usar 5–10 (cada worker usa IP diferente)
-NUM_WORKERS = 1
-
-# ── Velocidad ─────────────────────────────────────────────────
-DELAY_MIN   = 0.8   # segundos entre requests por workeeer
-DELAY_MAX   = 1.5
+DELAY_MIN   = 0.8   # segundos mínimo entre requests
+DELAY_MAX   = 1.5   # segundos máximo (aleatorio)
 BATCH_SIZE  = 500   # guardar progreso cada N consultas
-MAX_RETRIES = 3
+MAX_RETRIES = 3     # reintentos ante error de red
 
-# ── Cookies (renovar cuando expiren)
+# ── Cookies — renovar TS0104a19a y TSfcf5e23a027 cuando expiren
 COOKIES = {
     "_ga":             "GA1.1.1058463675.1754023119",
     "rxVisitor":       "1754023266779V0G4ASHQAM0T169QG88SOEP2JC2R0D1B",
@@ -45,7 +43,7 @@ COOKIES = {
         "%26RedirectType%3Dqueue%26IssueTime%3D1776958493"
         "%26Hash%3D3bff10e514be5fad2c104b398224b5bc0de9494689479d79ca3b19659ec4466f"
     ),
-    # Renovar estas dos cuando expiren 
+    # Estas dos son de sesión — actualizar cuando el script avise
     "TS0104a19a":    "01aabb2396ac1d645235141793aca4b4ecc33067f970d65c5e413fae0944692733d0dd3374c20b85fab798036cc698ead66202cd593b72778a56b81eb8fe61e3cffd24a5a0",
     "TSfcf5e23a027": "084d01387dab200087771449bcfee3ccb2166771eea991a7f65090bb40ec3c1942fc90a0f9b9898e08c071769c1130008999603255a57acd085f9682371e1af72f5882eb7eb9e536946700180131e69beec4ea36f5b3aca8fe884493fafe6b3a",
 }
@@ -60,21 +58,20 @@ HEADERS = {
 
 ENDPOINT = "https://www2.sii.cl/app/stc/recurso/v1/consulta/getConsultaData/"
 
-_lock           = threading.Lock()
-_sesion_expirada = threading.Event()  
+# ─────────────────────────────────────────────────────────────
+# ALERTAS
+# ─────────────────────────────────────────────────────────────
 
-
-# LÓGICA DE ALERTAS
 REGLAS_ALERTA = [
-    ("registrado",            lambda v: v is False,        "no_registrado"),
-    ("inicioActividades",     lambda v: v is False,        "sin_inicio_actividades"),
-    ("conTegi",               lambda v: v is True,         "conTegi"),
-    ("tieneGirosNegocio",     lambda v: not v,             "sin_giros_negocio"),
-    ("tienePrimeraCategoria", lambda v: v is False,        "sin_primera_categoria"),
-    ("tieneTimbraje",         lambda v: v is False,        "sin_timbraje"),
-    ("timbrajes",             lambda v: len(v or [])==0,   "timbrajes_vacios"),
-    ("tieneSPDE",             lambda v: v is True,         "tieneSPDE"),
-    ("tieneSPRO",             lambda v: v is True,         "tieneSPRO"),
+    ("registrado",            lambda v: v is False,      "no_registrado"),
+    ("inicioActividades",     lambda v: v is False,      "sin_inicio_actividades"),
+    ("conTegi",               lambda v: v is True,       "conTegi"),
+    ("tieneGirosNegocio",     lambda v: not v,           "sin_giros_negocio"),
+    ("tienePrimeraCategoria", lambda v: v is False,      "sin_primera_categoria"),
+    ("tieneTimbraje",         lambda v: v is False,      "sin_timbraje"),
+    ("timbrajes",             lambda v: len(v or [])==0, "timbrajes_vacios"),
+    ("tieneSPDE",             lambda v: v is True,       "tieneSPDE"),
+    ("tieneSPRO",             lambda v: v is True,       "tieneSPRO"),
 ]
 
 
@@ -105,11 +102,11 @@ def extraer_campos(data: dict) -> dict:
         "tieneSPRO":                  data.get("tieneSPRO"),
         "cumpleObligacionTributaria": data.get("cumpleObligacionTributaria"),
         "giros_codigos":              ", ".join(
-            g.get("codigo","") for g in (data.get("girosNegocio") or [])),
+            g.get("codigo", "") for g in (data.get("girosNegocio") or [])),
         "giros_descripciones":        " | ".join(
-            g.get("descripcion","").strip() for g in (data.get("girosNegocio") or [])),
+            g.get("descripcion", "").strip() for g in (data.get("girosNegocio") or [])),
         "timbrajes_tipos":            " | ".join(
-            t.get("descripcion","").strip() for t in (data.get("timbrajes") or [])),
+            t.get("descripcion", "").strip() for t in (data.get("timbrajes") or [])),
     }
 
 # ─────────────────────────────────────────────────────────────
@@ -131,7 +128,7 @@ def guardar_checkpoint(completados: set):
 # FORMATEO RUT
 # ─────────────────────────────────────────────────────────────
 
-def formatear_rut(rut_raw: str) -> tuple[str, str]:
+def formatear_rut(rut_raw: str):
     rut = str(rut_raw).strip().upper().replace(".", "").replace(" ", "")
     if "-" in rut:
         num, dv = rut.split("-", 1)
@@ -143,11 +140,6 @@ def formatear_rut(rut_raw: str) -> tuple[str, str]:
 # ─────────────────────────────────────────────────────────────
 
 def renovar_cookies(session: requests.Session):
-    """Pausa todos los workers y pide cookies nuevas."""
-    with _lock:
-        if not _sesion_expirada.is_set():
-            return   # otro worker ya está renovando
-
     print("\n" + "="*60)
     print("⚠️  SESIÓN EXPIRADA — necesitas cookies nuevas")
     print("="*60)
@@ -159,42 +151,22 @@ def renovar_cookies(session: requests.Session):
     ts2 = input("Pega valor de  TSfcf5e23a027 → ").strip()
     session.cookies.set("TS0104a19a",    ts1, domain="www2.sii.cl")
     session.cookies.set("TSfcf5e23a027", ts2, domain="www2.sii.cl")
-    _sesion_expirada.clear()   # reanudar workers
-    print("✅ Cookies actualizadas. Continuando...\n")
-
-# ─────────────────────────────────────────────────────────────
-# PROXY
-# ─────────────────────────────────────────────────────────────
-
-def get_proxies():
-    if not PROXY_URL:
-        return None
-    return {"http": PROXY_URL, "https": PROXY_URL}
+    print("Cookies actualizadas. Continuando...\n")
 
 # ─────────────────────────────────────────────────────────────
 # CONSULTA INDIVIDUAL
 # ─────────────────────────────────────────────────────────────
 
 def consultar_rut(session: requests.Session, rut_raw: str) -> dict:
-    # Si hay renovación en curso, esperar
-    _sesion_expirada.wait(timeout=120)  # espera máx 2 min
-
     num, dv = formatear_rut(rut_raw)
     payload = {"rut": num, "dv": dv, "reAction": "consultaSTC", "reToken": " "}
 
     for intento in range(1, MAX_RETRIES + 1):
         try:
-            resp = session.post(
-                ENDPOINT,
-                json=payload,
-                headers=HEADERS,
-                proxies=get_proxies(),
-                timeout=15,
-            )
+            resp = session.post(ENDPOINT, json=payload, headers=HEADERS, timeout=15)
 
             if resp.status_code == 403:
-                logging.warning(f"403 en RUT {rut_raw}")
-                _sesion_expirada.set()
+                logging.warning(f"403 en RUT {rut_raw} — sesión expirada")
                 renovar_cookies(session)
                 continue
 
@@ -208,35 +180,20 @@ def consultar_rut(session: requests.Session, rut_raw: str) -> dict:
             data = resp.json()
 
             if data.get("captchaInvalido"):
-                _sesion_expirada.set()
+                logging.warning(f"captchaInvalido en RUT {rut_raw}")
                 renovar_cookies(session)
                 continue
 
             return data
 
         except requests.exceptions.Timeout:
-            logging.warning(f"Timeout RUT {rut_raw}, intento {intento}")
+            logging.warning(f"Timeout RUT {rut_raw}, intento {intento}/{MAX_RETRIES}")
             time.sleep(5 * intento)
         except requests.exceptions.RequestException as e:
-            logging.warning(f"Error RUT {rut_raw}, intento {intento}: {e}")
+            logging.warning(f"Error RUT {rut_raw}, intento {intento}/{MAX_RETRIES}: {e}")
             time.sleep(5 * intento)
 
     return {"_error": f"Falló tras {MAX_RETRIES} intentos"}
-
-
-def procesar_rut(args) -> dict:
-    """Función que ejecuta cada worker."""
-    session, rut = args
-    data = consultar_rut(session, rut)
-    fila = {"rut": rut}
-    if "_error" in data:
-        fila["error"]        = data["_error"]
-        fila["TIENE_ALERTA"] = None
-    else:
-        fila.update(extraer_campos(data))
-        fila.update(evaluar_alertas(data))
-    time.sleep(random.uniform(DELAY_MIN, DELAY_MAX))
-    return fila
 
 # ─────────────────────────────────────────────────────────────
 # MAIN
@@ -253,46 +210,48 @@ def main():
     )
 
     # Cargar RUTs
-    df_ruts    = pd.read_csv(ARCHIVO_RUTS, dtype=str)
-    ruts       = df_ruts["rut"].str.strip().tolist()
+    df_ruts     = pd.read_csv(ARCHIVO_RUTS, dtype=str)
+    ruts        = df_ruts["rut"].str.strip().tolist()
     completados = cargar_checkpoint()
     pendientes  = [r for r in ruts if r not in completados]
 
     logging.info(f"Total: {len(ruts):,} | Pendientes: {len(pendientes):,} | Procesados: {len(completados):,}")
-    logging.info(f"Workers: {NUM_WORKERS} | Proxy: {'Sí' if PROXY_URL else 'No'}")
 
-    # Resultados previos
-    resultados: list[dict] = []
+    # Cargar resultados previos si existen
+    resultados = []
     if Path(ARCHIVO_SALIDA).exists():
         resultados = pd.read_excel(ARCHIVO_SALIDA).to_dict("records")
+        logging.info(f"Resultados previos cargados: {len(resultados):,}")
 
-    # Una sesión compartida por worker (cookies compartidas)
     session = requests.Session()
     session.cookies.update(COOKIES)
-    _sesion_expirada.set()   # inicialmente "libre" (no expirada)
 
     errores = 0
-    args_list = [(session, rut) for rut in pendientes]
 
     with tqdm(total=len(pendientes), desc="Consultando SII", unit="rut") as pbar:
-        with ThreadPoolExecutor(max_workers=NUM_WORKERS) as executor:
-            futuros = {executor.submit(procesar_rut, a): a[1] for a in args_list}
+        for i, rut in enumerate(pendientes, 1):
+            data = consultar_rut(session, rut)
+            fila = {"rut": rut}
 
-            for i, futuro in enumerate(as_completed(futuros), 1):
-                rut  = futuros[futuro]
-                fila = futuro.result()
-                resultados.append(fila)
-                completados.add(rut)
-                pbar.update(1)
+            if "_error" in data:
+                fila["error"]        = data["_error"]
+                fila["TIENE_ALERTA"] = None
+                errores += 1
+            else:
+                fila.update(extraer_campos(data))
+                fila.update(evaluar_alertas(data))
 
-                if fila.get("error"):
-                    errores += 1
+            resultados.append(fila)
+            completados.add(rut)
+            pbar.update(1)
 
-                if i % BATCH_SIZE == 0:
-                    with _lock:
-                        guardar_checkpoint(completados)
-                        pd.DataFrame(resultados).to_excel(ARCHIVO_SALIDA, index=False)
-                    logging.info(f"Checkpoint: {i:,}/{len(pendientes):,}")
+            # Checkpoint periódico
+            if i % BATCH_SIZE == 0:
+                guardar_checkpoint(completados)
+                pd.DataFrame(resultados).to_excel(ARCHIVO_SALIDA, index=False)
+                logging.info(f"Checkpoint: {i:,}/{len(pendientes):,}")
+
+            time.sleep(random.uniform(DELAY_MIN, DELAY_MAX))
 
     # Guardado final
     df_final = pd.DataFrame(resultados)
