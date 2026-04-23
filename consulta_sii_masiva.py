@@ -1,16 +1,3 @@
-"""
-Consulta Masiva SII - Con proxies rotativos y workers paralelos
-===============================================================
-Instalación:
-    pip install requests pandas tqdm openpyxl
-
-Uso sin proxy (modo conservador):
-    python consulta_sii_masiva.py
-
-Uso con proxy rotativo:
-    Configurar PROXY_URL abajo con tu proveedor
-"""
-
 import requests
 import pandas as pd
 import time
@@ -19,11 +6,9 @@ import logging
 import random
 import threading
 from pathlib import Path
-from tqdm import tqdm
+from tqdm import tqdm # si se necesita instalar usar: py -m pip install requests pandas tqdm openpyxl
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-# ─────────────────────────────────────────────────────────────
-# CONFIGURACIÓN
 # ─────────────────────────────────────────────────────────────
 
 ARCHIVO_RUTS    = "ruts_input.csv"
@@ -31,13 +16,13 @@ ARCHIVO_SALIDA  = "resultados_sii.xlsx"
 ARCHIVO_LOG     = "consulta_sii.log"
 CHECKPOINT_FILE = "checkpoint.json"
 
-# ── Proxies ───────────────────────────────────────────────────
+# ── Proxies
 # Opción A: Sin proxy (deja None)
 # Opción B: Proxy rotativo — pegar URL de tu proveedor
 #   Bright Data  → "http://usuario:pass@brd.superproxy.io:22225"
 #   Smartproxy   → "http://usuario:pass@gate.smartproxy.com:10000"
 #   Oxylabs      → "http://usuario:pass@pr.oxylabs.io:7777"
-PROXY_URL = None  # <- cambiar aquí si tienes proxy
+PROXY_URL = None  
 
 # ── Workers paralelos ─────────────────────────────────────────
 # Sin proxy:    usar 1 (para no levantar sospechas)
@@ -45,12 +30,12 @@ PROXY_URL = None  # <- cambiar aquí si tienes proxy
 NUM_WORKERS = 1
 
 # ── Velocidad ─────────────────────────────────────────────────
-DELAY_MIN   = 0.8   # segundos entre requests por worker
+DELAY_MIN   = 0.8   # segundos entre requests por workeeer
 DELAY_MAX   = 1.5
 BATCH_SIZE  = 500   # guardar progreso cada N consultas
 MAX_RETRIES = 3
 
-# ── Cookies (renovar cuando expiren) ─────────────────────────
+# ── Cookies (renovar cuando expiren)
 COOKIES = {
     "_ga":             "GA1.1.1058463675.1754023119",
     "rxVisitor":       "1754023266779V0G4ASHQAM0T169QG88SOEP2JC2R0D1B",
@@ -60,7 +45,7 @@ COOKIES = {
         "%26RedirectType%3Dqueue%26IssueTime%3D1776958493"
         "%26Hash%3D3bff10e514be5fad2c104b398224b5bc0de9494689479d79ca3b19659ec4466f"
     ),
-    # ── Renovar estas dos cuando expiren ──────────────────────
+    # Renovar estas dos cuando expiren 
     "TS0104a19a":    "01aabb2396ac1d645235141793aca4b4ecc33067f970d65c5e413fae0944692733d0dd3374c20b85fab798036cc698ead66202cd593b72778a56b81eb8fe61e3cffd24a5a0",
     "TSfcf5e23a027": "084d01387dab200087771449bcfee3ccb2166771eea991a7f65090bb40ec3c1942fc90a0f9b9898e08c071769c1130008999603255a57acd085f9682371e1af72f5882eb7eb9e536946700180131e69beec4ea36f5b3aca8fe884493fafe6b3a",
 }
@@ -75,17 +60,11 @@ HEADERS = {
 
 ENDPOINT = "https://www2.sii.cl/app/stc/recurso/v1/consulta/getConsultaData/"
 
-# ─────────────────────────────────────────────────────────────
-# ESTADO COMPARTIDO (thread-safe)
-# ─────────────────────────────────────────────────────────────
-
 _lock           = threading.Lock()
-_sesion_expirada = threading.Event()   # señal para pausar todos los workers
+_sesion_expirada = threading.Event()  
 
-# ─────────────────────────────────────────────────────────────
+
 # LÓGICA DE ALERTAS
-# ─────────────────────────────────────────────────────────────
-
 REGLAS_ALERTA = [
     ("registrado",            lambda v: v is False,        "no_registrado"),
     ("inicioActividades",     lambda v: v is False,        "sin_inicio_actividades"),
